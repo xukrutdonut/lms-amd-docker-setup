@@ -1,6 +1,6 @@
 # Configuración y Solución de Nodo Aislado AMD en Docker para LM Studio (LMLink)
 
-Este repositorio documenta el proceso completo de diagnóstico, configuración, corrección de errores y persistencia para desplegar un nodo aislado de **LM Studio** utilizando aceleración GPU AMD Vulkan dentro de un contenedor Docker en Linux.
+Este repositorio documenta el proceso completo de diagnóstico, configuración, corrección de errores, persistencia y separación de volúmenes de modelos para desplegar un nodo aislado de **LM Studio** utilizando aceleración GPU AMD Vulkan dentro de un contenedor Docker en Linux.
 
 ---
 
@@ -12,6 +12,21 @@ Este repositorio documenta el proceso completo de diagnóstico, configuración, 
   - **Intel Arc (Arrow Lake-P):** GPU Integrada (`8086:7d51`)
 - **Contenedor:** `lms-amd-node-isolated` (Imagen: `lms-node-amd:latest`)
 - **Servicios:** LM Studio Daemon, HTTP Server (puerto `1234` host `1235`), LM Link (`Khazad-dum_AMD`)
+
+---
+
+## 💾 Separación de Modelos por Dispositivo
+
+Para garantizar que el nodo AMD y la instancia local/Intel gestionen sus propios conjuntos de modelos independientes sin interferencias ni conflictos en el directorio compartido:
+
+1. **Volumen de Modelos AMD (`lms_amd_models`):**
+   - Montado dinámicamente en `/root/.lmstudio/models`.
+   - Todos los archivos `.gguf` del contenedor han sido renombrados sufijando `-AMD.gguf` (ej: `Qwen2.5-3B-Instruct-Q4_K_M-AMD.gguf`).
+   - Nombre visible en el selector de LM Link: **`... AMD`**.
+
+2. **Modelos Locales Host (`/home/arkantu/modelos_ssd_amd`):**
+   - Todos los archivos `.gguf` locales del host han sido renombrados sufijando `-ARC.gguf` (ej: `Qwen2.5-3B-Instruct-Q4_K_M-ARC.gguf`).
+   - Nombre visible en la app LM Studio local: **`... ARC`**.
 
 ---
 
@@ -51,8 +66,9 @@ Este repositorio documenta el proceso completo de diagnóstico, configuración, 
 ## 🛠️ Comandos de Despliegue Persistente
 
 ```bash
-# 1. Crear el volumen persistente limpio para LM Link
+# 1. Crear los volúmenes persistentes dedicados
 docker volume create lms_amd_profile_clean
+docker volume create lms_amd_models
 
 # 2. Arrancar el contenedor aislado de AMD
 docker run -d \
@@ -64,7 +80,7 @@ docker run -d \
   -e VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/radeon_icd.json \
   -e DRI_PRIME=1 \
   -v lms_amd_profile_clean:/root/.lmstudio \
-  -v /home/arkantu/modelos_ssd_amd:/root/.lmstudio/models:ro \
+  -v lms_amd_models:/root/.lmstudio/models \
   -p 1235:1234 \
   -p 41344:41344 \
   --device /dev/dri:/dev/dri \
